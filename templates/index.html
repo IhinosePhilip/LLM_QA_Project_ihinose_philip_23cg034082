@@ -1,0 +1,288 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>AI Relay — Project: "Any-AI Q&A"</title>
+    <style>
+      body {
+        font-family: system-ui, -apple-system, Segoe UI, Roboto, Ubuntu,
+          "Helvetica Neue", Arial;
+        margin: 0;
+        background: #f6f8fb;
+        color: #0f172a;
+      }
+      .container {
+        max-width: 820px;
+        margin: 40px auto;
+        padding: 24px;
+        background: white;
+        border-radius: 12px;
+        box-shadow: 0 6px 30px rgba(15, 23, 42, 0.06);
+      }
+      h1 {
+        margin: 0 0 8px;
+        font-size: 1.6rem;
+      }
+      p.lead {
+        margin: 0 0 18px;
+        color: #475569;
+      }
+      label {
+        display: block;
+        margin-top: 12px;
+        font-weight: 600;
+      }
+      input[type="text"],
+      textarea,
+      select {
+        width: 100%;
+        padding: 10px;
+        border: 1px solid #e6eef8;
+        border-radius: 8px;
+        font-size: 1rem;
+      }
+      button {
+        margin-top: 12px;
+        padding: 10px 14px;
+        border-radius: 8px;
+        border: 0;
+        background: #0ea5a4;
+        color: white;
+        font-weight: 700;
+        cursor: pointer;
+      }
+      pre {
+        white-space: pre-wrap;
+        background: #0f172a;
+        color: #e6eef8;
+        padding: 12px;
+        border-radius: 8px;
+      }
+      .meta {
+        font-size: 0.9rem;
+        color: #94a3b8;
+        margin-top: 6px;
+      }
+      .footnote {
+        font-size: 0.85rem;
+        color: #64748b;
+        margin-top: 12px;
+      }
+      .row {
+        display: grid;
+        grid-template-columns: 1fr 260px;
+        gap: 16px;
+      }
+      @media (max-width: 880px) {
+        .row {
+          display: block;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <div class="container">
+      <h1>AI Relay — "Any-AI Q&A"</h1>
+      <p class="lead">
+        Type any question. This page will forward the question to a non-ChatGPT
+        model (e.g. a Hugging Face model) and show the model's answer below.
+      </p>
+
+      <div class="row">
+        <main>
+          <label for="question">Your question</label>
+          <textarea
+            id="question"
+            rows="4"
+            placeholder="Ask anything... e.g. 'Explain recursion in simple terms'"
+          ></textarea>
+
+          <label for="provider">Choose provider (non-ChatGPT)</label>
+          <select id="provider">
+            <option value="huggingface">
+              Hugging Face Inference API (recommended)
+            </option>
+            <option value="cohere">Cohere (text-generation)</option>
+            <option value="dummy">Local / Dummy response (no API key)</option>
+          </select>
+
+          <label for="model">Model (depends on provider)</label>
+          <input
+            type="text"
+            id="model"
+            value="gpt2"
+            placeholder="e.g. EleutherAI/gpt-j-6B or gpt2"
+          />
+
+          <label for="apikey">API Key (paste your provider API key)</label>
+          <input
+            type="text"
+            id="apikey"
+            placeholder="HUGGINGFACE_API_KEY or COHERE_API_KEY (keep secret)"
+          />
+
+          <button id="sendBtn">Send question → AI</button>
+
+          <div class="meta">
+            Render link (example):
+            <a id="renderLink" href="#"
+              >https://render.com/philip-ihinose-23cg034082-any-ai-qa</a
+            >
+          </div>
+
+          <h3 style="margin-top: 18px">AI answer</h3>
+          <div id="result"><pre id="resultText">(No answer yet)</pre></div>
+        </main>
+
+        <aside>
+          <div style="background: #f1f5f9; padding: 12px; border-radius: 8px">
+            <strong>Project</strong>
+            <div class="footnote">Name: <em>Any-AI Q&A</em></div>
+            <div class="footnote">Author: <strong>Philip Ihinose</strong></div>
+            <div class="footnote">
+          Matric no: <strong>23cg034082</strong> (replace before deploy)
+            </div>
+
+            <hr style="margin: 12px 0" />
+            <strong>How it works</strong>
+            <div class="footnote">
+              1. Enter question, choose provider and model, paste your API
+              key.<br />2. Click <em>Send</em>. The page calls the chosen
+              provider's inference endpoint and displays the reply.
+            </div>
+
+            <hr style="margin: 12px 0" />
+            <strong>Notes</strong>
+            <div class="footnote">
+              • This page <em>does not</em> use ChatGPT. You must provide an API
+              key for the selected provider.<br />• Keep API keys secret — in
+              production store them server-side, not in browser code.
+            </div>
+          </div>
+        </aside>
+      </div>
+
+      <p style="margin-top: 16px; font-size: 0.9rem; color: #64748b">
+        Want this deployed to Render? Create a new static site on Render,
+        connect your GitHub repo containing this file, and set the repo name to
+        include your name+matric (e.g.
+        <code>philip-ihinose-23cg034082-any-ai-qa</code>).
+      </p>
+    </div>
+
+    <script>
+      // Helper to show messages
+      const resultText = document.getElementById("resultText");
+      const sendBtn = document.getElementById("sendBtn");
+      const renderLink = document.getElementById("renderLink");
+
+      // update the example render link to include name & matric (client-side only)
+      const author = "Philip-Ihinose";
+      const matric = "YOUR_MATRIC_NO";
+      renderLink.href = `https://render.com/${author}-${matric}-any-ai-qa`;
+      renderLink.textContent = renderLink.href;
+
+      async function callHuggingFace(apiKey, model, question) {
+        const url = `https://api-inference.huggingface.co/models/${encodeURIComponent(
+          model
+        )}`;
+        const body = { inputs: question };
+        try {
+          const resp = await fetch(url, {
+            method: "POST",
+            headers: {
+              Authorization: `Bearer ${apiKey}`,
+              "Content-Type": "application/json",
+            },
+            body: JSON.stringify(body),
+          });
+          if (!resp.ok) {
+            const text = await resp.text();
+            throw new Error(`HF API error ${resp.status}: ${text}`);
+          }
+          const data = await resp.json();
+          // HF generative models return text in different shapes. Try common cases.
+          if (Array.isArray(data)) {
+            // e.g. [{generated_text: "..."}] or [{"generated_text":...}]
+            if (data[0] && data[0].generated_text)
+              return data[0].generated_text;
+            // other HF models may return [{"generated_text": ...}] or [{"error":...}]
+            return JSON.stringify(data, null, 2);
+          }
+          if (data.generated_text) return data.generated_text;
+          return JSON.stringify(data, null, 2);
+        } catch (e) {
+          throw e;
+        }
+      }
+
+      async function callCohere(apiKey, model, question) {
+        const url = `https://api.cohere.ai/generate`;
+        const body = {
+          model: model || "command-xlarge-nightly",
+          prompt: question,
+          max_tokens: 300,
+        };
+        const resp = await fetch(url, {
+          method: "POST",
+          headers: {
+            Authorization: `Bearer ${apiKey}`,
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify(body),
+        });
+        if (!resp.ok) throw new Error(`Cohere API error: ${resp.status}`);
+        const data = await resp.json();
+        if (
+          data &&
+          data.generations &&
+          data.generations[0] &&
+          data.generations[0].text
+        )
+          return data.generations[0].text;
+        return JSON.stringify(data, null, 2);
+      }
+
+      sendBtn.addEventListener("click", async () => {
+        const question = document.getElementById("question").value.trim();
+        const provider = document.getElementById("provider").value;
+        const model = document.getElementById("model").value.trim();
+        const apikey = document.getElementById("apikey").value.trim();
+
+        if (!question) {
+          resultText.textContent = "Please type a question.";
+          return;
+        }
+
+        resultText.textContent = "Waiting for AI response...";
+        sendBtn.disabled = true;
+
+        try {
+          let answer = "";
+          if (provider === "huggingface") {
+            if (!apikey) throw new Error("Hugging Face API key required.");
+            answer = await callHuggingFace(apikey, model || "gpt2", question);
+          } else if (provider === "cohere") {
+            if (!apikey) throw new Error("Cohere API key required.");
+            answer = await callCohere(
+              apikey,
+              model || "command-xlarge-nightly",
+              question
+            );
+          } else {
+            // Dummy/local fallback: simple canned response so the page works without keys
+            answer =
+              "(Dummy response) I would forward this question to a non-ChatGPT model in production. Example reply: 'That's an interesting question — here's a short explanation...'";
+          }
+
+          resultText.textContent = answer;
+        } catch (err) {
+          resultText.textContent = "Error: " + (err.message || String(err));
+        } finally {
+          sendBtn.disabled = false;
+        }
+      });
+    </script>
+  </body>
+</html>
